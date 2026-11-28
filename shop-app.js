@@ -1,7 +1,7 @@
-import {installIntakeUI} from './intake-ui.js';
-import {validateIntakeState,ensureIntake} from './shop-intake.js';
-import {installMobileUI} from './mobile-ui.js';
-import {CHANNELS,CATEGORIES,uid,money,today,dateOK,dayAdd,fresh,netSale,expected,received,paid,hasEvidence,saleStatus,putSale,addReceipt,putExpense,addPayment,putStock,recordWaste,addTask,cashBook,daily,dayDigest as dayDigestForRestore,closingStatus,closeDay,exportRows,csvCell,validateState,shopSummary,recordExpense} from './shop-domain.js';
+import {installIntakeUI} from './intake-ui.js?v=0.6.0-r2';
+import {validateIntakeState,ensureIntake} from './shop-intake.js?v=0.6.0-r2';
+import {installMobileUI} from './mobile-ui.js?v=0.6.0-r2';
+import {CHANNELS,CATEGORIES,uid,money,today,dateOK,dayAdd,fresh,netSale,expected,received,paid,hasEvidence,saleStatus,putSale,addReceipt,putExpense,addPayment,putStock,recordWaste,addTask,cashBook,daily,dayDigest as dayDigestForRestore,closingStatus,closeDay,exportRows,csvCell,validateState,shopSummary,recordExpense} from './shop-domain.js?v=0.6.0-r2';
 const KEY='clerk-shop-v1', $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state,loadError=false;

@@ -1,5 +1,5 @@
-import {money,today,expected,received,paid,csvCell} from './shop-domain.js';
-import {ensureIntake,stageCSV,problem,reviewStatus,suggestions,applyIntake,excludeIntake,sampleCSV} from './shop-intake.js';
+import {money,today,expected,received,paid,csvCell} from './shop-domain.js?v=0.6.0-r2';
+import {ensureIntake,stageCSV,problem,reviewStatus,suggestions,applyIntake,excludeIntake,sampleCSV} from './shop-intake.js?v=0.6.0-r2';
 export function installIntakeUI(ctx){
  const {esc,getState,modal,closeModal,render,log,toast,isWritable,download}=ctx;
  let sample=false;

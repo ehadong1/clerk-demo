@@ -1,4 +1,4 @@
-import {uid,dateOK,amount,putSale,addReceipt,addPayment,expected,received,paid} from './shop-domain.js';
+import {uid,dateOK,amount,putSale,addReceipt,addPayment,expected,received,paid} from './shop-domain.js?v=0.6.0-r2';
 export const HEADERS={
  pos:['거래번호','매출일','정산처','결제구분','취소전매출','취소액','수수료공제','입금예정일'],
  delivery:['거래번호','매출일','정산처','결제구분','취소전매출','취소액','수수료공제','입금예정일'],
