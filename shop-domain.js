@@ -179,3 +179,36 @@ export function validateState(s){
  for(const a of s.audit)if(typeof a.text!=='string'||typeof a.at!=='string')throw Error('작업 기록 오류');
  return s;
 }
+
+// Owner-facing overview: show recorded facts and keep unrecorded days distinct from zero sales.
+export function salesDays(state,date,count=7){
+ return Array.from({length:count},(_,i)=>{const d=dayAdd(date,i-count+1),rows=state.sales.filter(s=>s.date===d);return {date:d,recorded:rows.length>0,amount:total(rows.map(netSale))};});
+}
+export function shopSummary(state,date){
+ const m=daily(state,date),attention=[];
+ for(const s of m.unsettled){
+  const difference=received(state,s.id)-expected(s);
+  if(s.closed||difference>0)attention.push({id:'sale-'+s.id,kind:'money',route:'sales',title:s.provider+' 입금이 '+money(Math.abs(difference))+' 달라요',detail:'예상 '+money(expected(s))+' · 기록 '+money(received(state,s.id)),action:'내역 보기'});
+  else if(s.due<=date)attention.push({id:'sale-'+s.id,kind:'money',route:'sales',title:s.provider+' 받을 돈을 확인해 주세요',detail:s.date+' 매출 · 아직 '+money(expected(s)-received(state,s.id))+' 남음',action:'내역 보기'});
+ }
+ for(const e of m.due.filter(e=>e.due<=date))attention.push({id:'expense-'+e.id,kind:'bill',route:'expenses',title:e.merchant+'에 낼 돈이 있어요',detail:e.due+'까지 · '+money(e.amount-paid(state,e.id)),action:'비용 보기'});
+ for(const i of m.low)attention.push({id:'low-'+i.id,kind:'stock',route:'stock',title:i.name+' 재고가 적어요',detail:i.quantity+' '+i.unit+' 남음 · 확인 기준 '+i.min+' '+i.unit,action:'재료 보기'});
+ for(const i of m.expiring)attention.push({id:'expiry-'+i.id,kind:'stock',route:'stock',title:i.name+' 기한을 확인해 주세요',detail:i.expiry+(i.expiry<date?' · 입력한 날짜가 지났어요':' · 보관 상태도 함께 살펴보세요'),action:'재료 보기'});
+ if(m.missing.length)attention.push({id:'receipts',kind:'receipt',route:'documents',title:'영수증 '+m.missing.length+'건을 챙겨 주세요',detail:m.missing.slice(0,2).map(e=>e.merchant).join(' · '),action:'영수증 보기'});
+ for(const t of m.tasks)attention.push({id:'task-'+t.id,kind:'task',route:'closing',title:t.title,detail:t.owner+' · '+t.due+'까지',action:'할 일 보기'});
+ const month=date.slice(0,7);
+ return {...m,attention,trend:salesDays(state,date),monthSales:total(state.sales.filter(s=>s.date.startsWith(month)).map(netSale)),monthPayments:total(state.payments.filter(p=>p.date.startsWith(month)).map(p=>p.amount)),closing:closingStatus(state,date)};
+}
+export function recordExpense(state,fields,id){
+ const old=id?state.expenses.find(e=>e.id===id):null;
+ if(id&&!old)throw Error('비용 기록을 찾지 못했어요.');
+ const reference=String(fields.reference||old?.reference||'').trim();
+ if(!id&&!reference&&!fields.confirmSeparate){
+  const similar=state.expenses.find(e=>e.date===fields.date&&norm(e.merchant)===norm(String(fields.merchant||''))&&e.amount===Number(fields.amount));
+  if(similar){const error=Error('같은 날, 같은 가게에 같은 금액을 적은 기록이 있어요. 다른 구매가 맞는지 확인란에서 알려주세요.');error.code='SIMILAR_EXPENSE';throw error;}
+ }
+ const draft={...state,expenses:state.expenses.map(e=>({...e})),payments:state.payments.map(p=>({...p}))};
+ const expense=putExpense(draft,{...fields,reference:reference||'가게기록-'+uid(),due:fields.due||fields.date},id);
+ if(!id&&fields.paidNow==='paid')addPayment(draft,expense.id,{date:fields.date,amount:expense.amount,method:fields.method||'계좌·카드',reference:'비용지급-'+expense.id});
+ state.expenses=draft.expenses;state.payments=draft.payments;return expense;
+}
