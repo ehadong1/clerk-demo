@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "우리가게 경리",
+  "short_name": "우리가게 경리",
+  "lang": "ko",
+  "start_url": "./#dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f8f5",
+  "theme_color": "#235b45",
+  "description": "판 돈·들어온 돈·낼 돈을 한눈에 챙기는 사장님의 경리",
+  "icons": [
+    {"src":"./icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},
+    {"src":"./icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}

@@ -1,10 +1,13 @@
+import {installIntakeUI} from './intake-ui.js';
+import {validateIntakeState,ensureIntake} from './shop-intake.js';
+import {installMobileUI} from './mobile-ui.js';
 import {CHANNELS,CATEGORIES,uid,money,today,dateOK,dayAdd,fresh,netSale,expected,received,paid,hasEvidence,saleStatus,putSale,addReceipt,putExpense,addPayment,putStock,recordWaste,addTask,cashBook,daily,dayDigest as dayDigestForRestore,closingStatus,closeDay,exportRows,csvCell,validateState,shopSummary,recordExpense} from './shop-domain.js';
 const KEY='clerk-shop-v1', $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state,loadError=false;
-try {const raw=localStorage.getItem(KEY);state=raw?validateState(JSON.parse(raw)):fresh();}catch {state=fresh();loadError=true;}
+try {const raw=localStorage.getItem(KEY);state=raw?validateIntakeState(validateState(JSON.parse(raw))):fresh();}catch {state=fresh();loadError=true;}
 let date=today(),route=location.hash.slice(1)||'dashboard',saveError=false,dialogReturn=null,stale=false;
-const pages={dashboard:'가게 한눈에',sales:'판 돈·들어온 돈',expenses:'쓴 돈·낼 돈',stock:'재료·재고',closing:'하루 마무리',documents:'영수증·자료',assistant:'물어보기',tutorial:'쉬운 사용법',settings:'설정'};
+const pages={dashboard:'가게 한눈에',sales:'판 돈·들어온 돈',expenses:'쓴 돈·낼 돈',stock:'재료·재고',closing:'하루 마무리',intake:'내역 가져오기',documents:'영수증·자료',assistant:'물어보기',tutorial:'쉬운 사용법',settings:'설정'};
 if(!pages[route])route='dashboard';
 const month=()=>date.slice(0,7);
 const short=d=>d.slice(5).replace('-','/');
@@ -24,7 +27,7 @@ window.addEventListener('hashchange',()=>{const r=location.hash.slice(1);if(page
 const PRIMARY=['dashboard','sales','expenses','stock','closing'];
 const MOBILE_NAMES={dashboard:'한눈에',sales:'판 돈',expenses:'쓴 돈',stock:'재료',closing:'마무리'};
 const closeText=v=>v==='마감 기록 완료'?'오늘 기록을 마쳤어요':v==='변경됨·재확인 필요'?'바뀐 기록을 확인해 주세요':'아직 마무리 전이에요';
-const paths={dashboard:'M3 10 12 3l9 7 M5 9v12h14V9 M9 21v-7h6v7',sales:'M4 19V9 M10 19V5 M16 19v-7 M2 21h20',expenses:'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6',stock:'M3 7l9-4 9 4v13H3z M3 7l9 4 9-4 M12 11v9',closing:'M5 3h14v18H5z M8 8h8 M8 13l2 2 5-5',documents:'M3 5h7l2 3h9v13H3z',assistant:'M4 4h16v12H9l-5 4z M8 8h8 M8 12h5',tutorial:'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 3 M12 17h.01 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2',plus:'M12 5v14 M5 12h14',camera:'M3 7h5l2-3h4l2 3h5v14H3z M16 14a4 4 0 1 1-8 0 4 4 0 0 1 8 0',check:'M5 12l4 4L20 5',clock:'M12 6v6l4 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0'};
+const paths={intake:'M12 3v12 M7 10l5 5 5-5 M4 16v5h16v-5',dashboard:'M3 10 12 3l9 7 M5 9v12h14V9 M9 21v-7h6v7',sales:'M4 19V9 M10 19V5 M16 19v-7 M2 21h20',expenses:'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6',stock:'M3 7l9-4 9 4v13H3z M3 7l9 4 9-4 M12 11v9',closing:'M5 3h14v18H5z M8 8h8 M8 13l2 2 5-5',documents:'M3 5h7l2 3h9v13H3z',assistant:'M4 4h16v12H9l-5 4z M8 8h8 M8 12h5',tutorial:'M9 8a3 3 0 1 1 5 2c-2 1-2 2-2 3 M12 17h.01 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2',plus:'M12 5v14 M5 12h14',camera:'M3 7h5l2-3h4l2 3h5v14H3z M16 14a4 4 0 1 1-8 0 4 4 0 0 1 8 0',check:'M5 12l4 4L20 5',clock:'M12 6v6l4 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0'};
 function svg(name,size=20){return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(paths[name]||paths.documents)+'"/></svg>';}
 function helpful(title,body){return '<details class="help-note"><summary>'+svg('tutorial',17)+title+'</summary><div>'+body+'</div></details>';}
 function number(n){return new Intl.NumberFormat('ko-KR').format(n);}
@@ -51,7 +54,7 @@ function dashboard(){
  const attentionRows=rows=>rows.map(a=>'<button class="attention-row" data-nav="'+a.route+'"><span class="attention-icon '+a.kind+'">'+svg(a.kind==='stock'?'stock':a.kind==='receipt'?'documents':a.kind==='task'?'closing':'sales',19)+'</span><span class="attention-content"><strong>'+esc(a.title)+'</strong><small>'+esc(a.detail)+'</small></span><span class="row-action">'+a.action+'</span></button>').join('');
  const closingChecks=state.closings[date]?.checks?.filter(Boolean).length||0;
  return head('가게 일, 한눈에 챙겨요',esc(state.profile.name)+'의 '+short(date)+' 기록이에요. 지금 필요한 일부터 살펴보세요.')+
- '<div class="quick-actions"><button class="quick-action" data-action="sale-new">'+svg('sales',24)+'<span><strong>매출 적기</strong><small>오늘 얼마 팔았나요?</small></span>'+svg('plus',19)+'</button><button class="quick-action" data-action="expense-new">'+svg('expenses',24)+'<span><strong>비용 적기</strong><small>재료비·가게 비용을 적어요</small></span>'+svg('plus',19)+'</button><button class="quick-action" data-action="upload:">'+svg('camera',24)+'<span><strong>영수증 넣기</strong><small>사진·파일을 모아둬요</small></span>'+svg('plus',19)+'</button></div>'+
+ '<div class="quick-actions"><button class="quick-action" data-nav="intake">'+svg('intake',24)+'<span><strong>내역 가져오기</strong><small>한 번에 넣고 확인해요</small></span>'+svg('plus',19)+'</button><button class="quick-action" data-action="expense-new">'+svg('expenses',24)+'<span><strong>비용 적기</strong><small>재료비·가게 비용을 적어요</small></span>'+svg('plus',19)+'</button><button class="quick-action" data-action="upload:">'+svg('camera',24)+'<span><strong>영수증 넣기</strong><small>사진·파일을 모아둬요</small></span>'+svg('plus',19)+'</button></div>'+
  '<div class="stats">'+metric(dayLabel+' 판 돈',money(m.net),'취소한 '+money(m.refunds)+'은 뺐어요','sales')+metric(dayLabel+' 들어온 돈',money(m.receipts),'받은 현금 + 통장 입금 기록','sales')+metric('일주일 안에 낼 돈',money(m.upcoming),'이미 내야 했던 돈도 포함해요','expenses')+metric('이번 달 가게 비용',money(m.expenses),'등록한 비용 · 아직 안 낸 돈 포함','expenses')+'</div>'+
  '<div class="overview-grid"><div>'+panel('지금 챙길 일',attention.length?'<div class="attention-list">'+attentionRows(attention.slice(0,4))+'</div>'+(attention.length>4?'<details class="remaining-tasks"><summary>나머지 '+(attention.length-4)+'건도 보기</summary><div class="attention-list">'+attentionRows(attention.slice(4))+'</div></details>':''):'<div class="all-clear">'+svg('check',26)+'<h3>입력한 기록에서 급한 일은 없어요</h3><p>오늘의 매출과 비용이 빠짐없이 적혔는지 확인해 주세요.</p></div>','<span class="count-label">'+attention.length+'건</span>')+'</div><div class="shop-side">'+
  panel('가게 준비는 괜찮나요?','<div class="shop-check"><button data-nav="stock"><span>'+svg('stock')+'부족한 재료</span><strong>'+m.low.length+'개</strong></button><button data-nav="stock"><span>'+svg('clock')+'기한 확인할 재료</span><strong>'+m.expiring.length+'개</strong></button><button data-nav="documents"><span>'+svg('documents')+'챙길 영수증</span><strong>'+m.missing.length+'건</strong></button></div>')+
@@ -124,6 +127,7 @@ function assistant(){
 function tutorial(){
  return head('처음이어도 괜찮아요','하루에 조금씩 적으면, 나중에 한꺼번에 정리할 일이 줄어요.')+
  '<section class="guide-intro"><h2>오늘은 두 가지만 시작해 보세요</h2><p>얼마 팔았는지, 어디에 비용을 썼는지만 적어보세요. 그다음 챙길 일은 첫 화면에서 확인할 수 있어요.</p><div class="actions">'+button('매출부터 적어보기','sale-new','primary')+button('비용부터 적어보기','expense-new')+'</div></section>'+
+ panel('한 번에 가져오고 싶다면','<p>도움과 자료의 내역 가져오기에서 가상 내역을 채우고 확인 대기로 넣어보세요. 매출은 원본을 확인하고, 통장 내역은 어떤 매출·비용인지 고른 뒤 반영해요. 업체별 자동 연결은 아직 없어요.</p><button class="button primary" data-nav="intake">가져오기 연습</button>')+
  '<div class="guide-steps">'+[
  ['1','얼마 팔았나요?','“매출 적기”에서 결제 방법과 금액을 적어요. 돌려준 돈과 수수료가 있으면 펼쳐서 추가해요. 예시 카드 매출은 62만원에서 취소 2만원·수수료 등 9천원을 빼면 받을 돈이 59만1천원이에요.','sales'],
  ['2','돈이 들어왔나요?','카드·배달 매출은 나중에 들어올 수 있어요. 통장을 보고 “들어온 돈 적기”로 기록하면 받을 돈과 다른지 알 수 있어요. 이 버튼이 실제 이체를 실행하지는 않아요.','sales'],
@@ -136,11 +140,13 @@ function tutorial(){
 function settings(){
  return head('가게 설정','가게 이름과 자료 보관, 연결 상태를 확인해요.')+
  panel('어떤 가게인가요?','<form id="profile-form">'+field('가게 이름','name','text',state.profile.name,'maxlength="80" required')+'<button class="button primary">이름 저장</button></form>')+
+ panel('휴대폰에서도 써보세요','<p>홈 화면에 추가하면 앱처럼 열 수 있어요. 현재는 기기별 자료이며 PC와 자동 동기화되지는 않아요.</p><button class="button primary" type="button" data-mobile="help">휴대폰 사용 안내</button>')+
  panel('직접 기록하는 체험판이에요','<p>지금은 가게에 직접 적은 자료로 계산해요. 은행·POS·배달앱·메일과 자동으로 연결되지 않았어요.</p><p>이 브라우저에만 자료가 저장돼요. 직원들과 같은 자료를 보는 기능과 자동 송금·세금 신고는 아직 없어요.</p>')+
  panel('내 자료 보관','<div class="actions">'+button('파일까지 모두 보관하기','backup')+button('보관한 자료 불러오기','restore')+'</div><p class="small-note">브라우저 자료를 지우기 전에 사본을 내려받아 보관해 주세요.</p>')+
  '<details class="history-panel"><summary>최근 수정 내역·이전 버전 자료</summary><div class="audit-list">'+state.audit.slice(0,12).map(a=>'<p>'+esc(a.text)+'<small>'+esc(new Date(a.at).toLocaleString('ko-KR'))+'</small></p>').join('')+'</div>'+button('이전 기업용 자료 받기','legacy-backup')+'</details>';
 }
-const views={dashboard,sales,expenses,stock,closing,documents,assistant,tutorial,settings};
+function intake(){return intakeUI.view();}
+const views={intake,dashboard,sales,expenses,stock,closing,documents,assistant,tutorial,settings};
 function field(label,name,type,value='',attrs=''){
  const id='f-'+name;
  return '<div class="field"><label for="'+id+'">'+label+'</label>'+(type==='textarea'?'<textarea id="'+id+'" name="'+name+'" '+attrs+'>'+esc(value)+'</textarea>':'<input id="'+id+'" name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'>')+'</div>';
@@ -230,7 +236,7 @@ async function restore(file){
  if(file.size>45*1024*1024)throw Error('백업 파일이 너무 큽니다.');
  const bundle=JSON.parse(await file.text());
  if(bundle.format!=='clerk-shop-backup'||bundle.version!==1||!Array.isArray(bundle.files))throw Error('가게 자료 사본이 아닙니다.');
- validateState(bundle.state);const candidate=structuredClone(bundle.state);const validClosings=new Set(Object.keys(candidate.closings).filter(d=>closingStatus(candidate,d)==='마감 기록 완료'));const blobs=[],ids=new Set();let bytes=0;
+ validateIntakeState(validateState(bundle.state));const candidate=structuredClone(bundle.state);const validClosings=new Set(Object.keys(candidate.closings).filter(d=>closingStatus(candidate,d)==='마감 기록 완료'));const blobs=[],ids=new Set();let bytes=0;
  for(const d of bundle.state.documents.filter(d=>!d.sample)){
   const f=bundle.files.find(x=>x.id===d.id);
   if(!f||ids.has(f.id)||typeof f.data!=='string'||f.data.length>14*1024*1024||!MIME.includes(d.mime))throw Error('백업 원본 파일을 확인해 주세요.');
@@ -323,7 +329,7 @@ document.addEventListener('submit',async e=>{
   else if(f.getAttribute('id')==='assistant-form'){$('#assistant-answer').textContent=answer(data.question);return;}
   else if(f.getAttribute('id')==='upload-form'){
    const file=data.file;if(!(file instanceof File)||!file.size||file.size>10*1024*1024||!MIME.includes(file.type))throw Error('PDF·PNG·JPG·TXT·CSV 원본을 10MB 이하로 선택해 주세요.');
-   if(data.expenseId&&!state.expenses.some(x=>x.id===data.expenseId))throw Error('어떤 비용의 영수증인가요?을 찾지 못했습니다.');
+   if(data.expenseId&&!state.expenses.some(x=>x.id===data.expenseId))throw Error('연결할 비용을 찾지 못했어요.');
    const id=uid();await fileDB('readwrite',store=>store.put({id,blob:file}));
    state.documents.push({id,name:file.name.slice(0,200),date,expenseId:data.expenseId,size:file.size,mime:file.type,sample:false});
    if(data.expenseId)state.expenses.find(x=>x.id===data.expenseId).checked=false;
@@ -340,5 +346,7 @@ document.addEventListener('keydown',e=>{
 });
 $('#overlay').addEventListener('click',e=>{if(e.target.classList.contains('backdrop'))closeModal();});
 window.addEventListener('storage',e=>{if(e.key===KEY){stale=true;toast('다른 탭에서 자료가 바뀌었습니다. 덮어쓰지 않도록 새로고침해 주세요.');}});
+const intakeUI=installIntakeUI({esc,getState:()=>state,modal,closeModal,render,log,toast,download,isWritable:()=>!loadError&&!stale});
+const mobileUI=installMobileUI({modal,toast});
 render();
 if(route==='closing')cashPreview();
