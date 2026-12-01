@@ -28,7 +28,7 @@ async function pdf(file,progress){
  }catch(error){if(error.name==='PasswordException')throw Error('암호가 있는 PDF예요. 암호를 해제한 사본을 골라주세요.');throw error;}finally{await task.destroy();}
 }
 async function spreadsheet(file,csv=false){
- const bytes=await file.arrayBuffer(),worker=new Worker(new URL('./sheet-reader.worker.js?v=0.7.0',import.meta.url));
+ const bytes=await file.arrayBuffer(),worker=new Worker(new URL('./sheet-reader.worker.js?v=0.8.0',import.meta.url));
  try{return await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{worker.terminate();reject(Error('표를 읽는 시간이 길어 중단했어요. 명세서 한 건씩 나누어 주세요.'));},30000);worker.onmessage=e=>{clearTimeout(timer);if(e.data.error)reject(Error(e.data.error));else resolve({text:e.data.text,method:csv?'text':'spreadsheet',warnings:csv?[]:['엑셀 한 시트를 명세서 한 건으로 읽었어요. 거래처와 합계 범위를 확인해 주세요.']});};worker.onerror=()=>{clearTimeout(timer);reject(Error('표 파일을 읽지 못했어요. PDF나 텍스트로 다시 시도해 주세요.'));};worker.postMessage({bytes,csv},[bytes]);});}finally{worker.terminate();}
 }
 export async function readStatementFile(file,progress=()=>{}){
