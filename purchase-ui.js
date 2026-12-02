@@ -1,6 +1,6 @@
-import {uid,today,money,paid,CATEGORIES} from './shop-domain.js?v=0.8.0';
-import {stageStatement,ensurePurchases,expenseCandidates,paymentCandidates,applyStatement,stagePurchaseBank,purchaseSample,purchaseBankSample} from './purchase-domain.js?v=0.8.0';
-import {FORMATS,readStatementFile,fileHash,textHash} from './statement-reader.js?v=0.8.0';
+import {uid,today,money,paid,CATEGORIES} from './shop-domain.js?v=0.9.0';
+import {stageStatement,ensurePurchases,expenseCandidates,paymentCandidates,applyStatement,stagePurchaseBank,purchaseSample,purchaseBankSample} from './purchase-domain.js?v=0.9.0';
+import {FORMATS,readStatementFile,fileHash,textHash} from './statement-reader.js?v=0.9.0';
 export function installPurchaseUI(ctx){
  const {getState,commit,esc,modal,closeModal,render,toast,fileDB,isWritable}=ctx;let reading=false;
  const labels={'text':'텍스트 읽기','spreadsheet':'엑셀 읽기','pdf-text':'PDF 글자 읽기','pdf-ocr':'PDF 사진 글자 읽기','image-ocr':'사진 글자 읽기'};

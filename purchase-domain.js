@@ -1,5 +1,5 @@
-import {uid,dateOK,amount,putExpense,paid} from './shop-domain.js?v=0.8.0';
-import {stageCSV,applyIntake,ensureIntake} from './shop-intake.js?v=0.8.0';
+import {uid,dateOK,amount,putExpense,paid} from './shop-domain.js?v=0.9.0';
+import {stageCSV,applyIntake,ensureIntake} from './shop-intake.js?v=0.9.0';
 const norm=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/\(주\)|주식회사|[\s·.,()㈜-]/g,'');
 const txt=(v,max=200)=>typeof v==='string'&&v.length<=max;
 export function readStatement(text){

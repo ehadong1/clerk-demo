@@ -1,17 +1,19 @@
-import {installOperationsUI} from './operations-ui.js?v=0.8.0';
-import {validateOperations} from './operations-domain.js?v=0.8.0';
-import {installPurchaseUI} from './purchase-ui.js?v=0.8.0';
-import {validatePurchases} from './purchase-domain.js?v=0.8.0';
-import {installIntakeUI} from './intake-ui.js?v=0.8.0';
-import {validateIntakeState,ensureIntake} from './shop-intake.js?v=0.8.0';
-import {installMobileUI} from './mobile-ui.js?v=0.8.0';
-import {CHANNELS,CATEGORIES,uid,money,today,dateOK,dayAdd,fresh,netSale,expected,received,paid,hasEvidence,saleStatus,putSale,addReceipt,putExpense,addPayment,putStock,recordWaste,addTask,cashBook,daily,dayDigest as dayDigestForRestore,closingStatus,closeDay,exportRows,csvCell,validateState,shopSummary,recordExpense} from './shop-domain.js?v=0.8.0';
+import {installSalesFileUI} from './sales-file-ui.js?v=0.9.0';
+import {activeOperationsState,mergeOperationsState,validateSalesFiles} from './sales-file-domain.js?v=0.9.0';
+import {installOperationsUI} from './operations-ui.js?v=0.9.0';
+import {validateOperations} from './operations-domain.js?v=0.9.0';
+import {installPurchaseUI} from './purchase-ui.js?v=0.9.0';
+import {validatePurchases} from './purchase-domain.js?v=0.9.0';
+import {installIntakeUI} from './intake-ui.js?v=0.9.0';
+import {validateIntakeState,ensureIntake} from './shop-intake.js?v=0.9.0';
+import {installMobileUI} from './mobile-ui.js?v=0.9.0';
+import {CHANNELS,CATEGORIES,uid,money,today,dateOK,dayAdd,fresh,netSale,expected,received,paid,hasEvidence,saleStatus,putSale,addReceipt,putExpense,addPayment,putStock,recordWaste,addTask,cashBook,daily,dayDigest as dayDigestForRestore,closingStatus,closeDay,exportRows,csvCell,validateState,shopSummary,recordExpense} from './shop-domain.js?v=0.9.0';
 const KEY='clerk-shop-v1', $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state,loadError=false;
-try {const raw=localStorage.getItem(KEY);state=raw?validateOperations(validatePurchases(validateIntakeState(validateState(JSON.parse(raw))))):fresh();}catch {state=fresh();loadError=true;}
+try {const raw=localStorage.getItem(KEY);state=raw?validateSalesFiles(validateOperations(validatePurchases(validateIntakeState(validateState(JSON.parse(raw)))))):fresh();}catch {state=fresh();loadError=true;}
 let date=today(),route=location.hash.slice(1)||'dashboard',saveError=false,dialogReturn=null,stale=false;
-const pages={dashboard:'가게 한눈에',orders:'모든 판매 주문',menus:'메뉴·레시피',sales:'판 돈·들어온 돈',expenses:'쓴 돈·낼 돈',stock:'재료·재고',closing:'하루 마무리',purchases:'식자재 매입 정리',intake:'내역 가져오기',documents:'영수증·자료',assistant:'물어보기',tutorial:'쉬운 사용법',settings:'설정',records:'이전 장부 한눈에',stock_records:'이전 직접기록 재고'};
+const pages={dashboard:'가게 한눈에',orders:'모든 판매 주문',menus:'메뉴·레시피',sales_files:'판매 파일 넣기',sales:'판 돈·들어온 돈',expenses:'쓴 돈·낼 돈',stock:'재료·재고',closing:'하루 마무리',purchases:'식자재 매입 정리',intake:'내역 가져오기',documents:'영수증·자료',assistant:'물어보기',tutorial:'쉬운 사용법',settings:'설정',records:'이전 장부 한눈에',stock_records:'이전 직접기록 재고'};
 if(!pages[route])route='dashboard';
 const month=()=>date.slice(0,7);
 const short=d=>d.slice(5).replace('-','/');
@@ -158,7 +160,7 @@ function dashboard(){return operationsUI.overview(date);}
 function orders(){return operationsUI.orders(date);}
 function menus(){return operationsUI.menus();}
 function stock(){return operationsUI.inventory(date);}
-const views={purchases,intake,dashboard,orders,menus,sales,expenses,stock,closing,documents,assistant,tutorial,settings,records:legacyDashboard,stock_records:legacyStock};
+const views={sales_files:()=>salesFileUI.view(),purchases,intake,dashboard,orders,menus,sales,expenses,stock,closing,documents,assistant,tutorial,settings,records:legacyDashboard,stock_records:legacyStock};
 function field(label,name,type,value='',attrs=''){
  const id='f-'+name;
  return '<div class="field"><label for="'+id+'">'+label+'</label>'+(type==='textarea'?'<textarea id="'+id+'" name="'+name+'" '+attrs+'>'+esc(value)+'</textarea>':'<input id="'+id+'" name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+attrs+'>')+'</div>';
@@ -248,7 +250,7 @@ async function restore(file){
  if(file.size>45*1024*1024)throw Error('백업 파일이 너무 큽니다.');
  const bundle=JSON.parse(await file.text());
  if(bundle.format!=='clerk-shop-backup'||bundle.version!==1||!Array.isArray(bundle.files))throw Error('가게 자료 사본이 아닙니다.');
- validateOperations(validatePurchases(validateIntakeState(validateState(bundle.state))));const candidate=structuredClone(bundle.state);const validClosings=new Set(Object.keys(candidate.closings).filter(d=>closingStatus(candidate,d)==='마감 기록 완료'));const blobs=[],ids=new Set();let bytes=0;
+ validateSalesFiles(validateOperations(validatePurchases(validateIntakeState(validateState(bundle.state)))));const candidate=structuredClone(bundle.state);const validClosings=new Set(Object.keys(candidate.closings).filter(d=>closingStatus(candidate,d)==='마감 기록 완료'));const blobs=[],ids=new Set();let bytes=0;
  for(const d of bundle.state.documents.filter(d=>!d.sample)){
   const f=bundle.files.find(x=>x.id===d.id);
   if(!f||ids.has(f.id)||typeof f.data!=='string'||f.data.length>14*1024*1024||!MIME.includes(d.mime))throw Error('백업 원본 파일을 확인해 주세요.');
@@ -362,13 +364,16 @@ window.addEventListener('storage',e=>{if(e.key===KEY){stale=true;toast('다른 �
 function commitPurchase(next,text){
  if(loadError||stale)throw Error('자료가 바뀌었어요. 새로고침 후 다시 시도해 주세요.');
  if((next.savedAt??null)!==(state.savedAt??null))throw Error('처리 중 자료가 바뀌었어요. 새로고침 후 다시 시도해 주세요.');
- validateOperations(validatePurchases(validateIntakeState(validateState(next))));
+ validateSalesFiles(validateOperations(validatePurchases(validateIntakeState(validateState(next)))));
  next.audit.unshift({id:uid(),text,at:new Date().toISOString()});next.audit=next.audit.slice(0,1000);next.savedAt=new Date().toISOString();
  localStorage.setItem(KEY,JSON.stringify(next));state=next;saveError=false;
 }
-const operationsUI=installOperationsUI({esc,getState:()=>state,getDate:()=>date,commit:commitPurchase,modal,closeModal,render,toast,isWritable:()=>!loadError&&!stale});
+const operationsUI=installOperationsUI({esc,getState:()=>activeOperationsState(state),getDate:()=>date,commit:(next,text)=>commitPurchase(mergeOperationsState(state,next),text),modal,closeModal,render,toast,isWritable:()=>!loadError&&!stale});
+const salesFileUI=installSalesFileUI({esc,getState:()=>state,getDate:()=>date,commit:commitPurchase,modal,closeModal,render,toast,isWritable:()=>!loadError&&!stale});
 const purchaseUI=installPurchaseUI({esc,getState:()=>state,commit:commitPurchase,modal,closeModal,render,toast,fileDB,isWritable:()=>!loadError&&!stale});
 const intakeUI=installIntakeUI({esc,getState:()=>state,modal,closeModal,render,log,toast,download,isWritable:()=>!loadError&&!stale});
 const mobileUI=installMobileUI({modal,toast});
 render();
 if(route==='closing')cashPreview();
+
+document.addEventListener('click',e=>{const button=e.target.closest('[data-ops-view]');if(!button)return;try{const next=structuredClone(state);next.operationsView=button.dataset.opsView;if(next.operationsView==='files'&&!next.fileOperations){go('sales_files');return;}commitPurchase(next,'운영 장부 보기 변경');render();}catch(error){toast(error.message);}});

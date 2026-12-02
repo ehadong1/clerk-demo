@@ -1,6 +1,6 @@
-const CACHE='woori-shop-shell-0.8.0';
+const CACHE='woori-shop-shell-0.9.0';
 const BASE=new URL('./',self.location.href);
-const FILES=['index.html','shop-app.js','shop-domain.js','operations-domain.js','operations-ui.js','shop-intake.js','purchase-domain.js','purchase-ui.js','statement-reader.js','sheet-reader.worker.js','intake-ui.js','mobile-ui.js','shop.css','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
+const FILES=['index.html','shop-app.js','shop-domain.js','operations-domain.js','operations-ui.js','sales-file-domain.js','sales-file-ui.js','shop-intake.js','purchase-domain.js','purchase-ui.js','statement-reader.js','sheet-reader.worker.js','intake-ui.js','mobile-ui.js','shop.css','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
 const STATIC=new Set(FILES.map(p=>new URL(p,BASE).href));
 const INDEX=new URL('index.html',BASE).href;
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll([...STATIC].map(url=>new Request(url,{cache:'reload'})))));});

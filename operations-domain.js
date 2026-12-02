@@ -1,4 +1,4 @@
-import {uid,today,dateOK,amount} from './shop-domain.js?v=0.8.0';
+import {uid,today,dateOK,amount} from './shop-domain.js?v=0.9.0';
 export const OP_CHANNELS={store:'매장',baemin:'배민',coupang:'쿠팡이츠',other:'기타 판매'};
 export const SERVICES={dinein:'매장 식사',takeout:'매장 포장',delivery:'배달'};
 const idOK=x=>typeof x==='string'&&/^[\w-]{1,100}$/.test(x);
@@ -7,7 +7,7 @@ const qty=(v,zero=false,max=1000000000)=>{const n=Number(v);if(v===''||v==null||
 const date=d=>{if(!dateOK(d))throw Error('날짜를 확인해 주세요.');return d;};
 const sum=xs=>xs.reduce((n,x)=>n+x,0);
 const stamp=()=>new Date().toISOString();
-const signature=x=>JSON.stringify({date:x.date,channel:x.channel,externalId:x.externalId,service:x.service,payment:x.payment,items:x.items,discount:x.discount,fees:x.fees});
+const signature=x=>JSON.stringify({date:x.date,channel:x.channel,externalId:x.externalId,service:x.service,payment:x.payment,items:x.items,discount:x.discount,fees:x.fees,...(x.feesKnown===false?{feesKnown:false}:{})});
 export const formatQty=(n,unit)=>unit==='g'&&Math.abs(n)>=1000?(n/1000).toLocaleString('ko-KR')+' kg':unit==='mL'&&Math.abs(n)>=1000?(n/1000).toLocaleString('ko-KR')+' L':n.toLocaleString('ko-KR')+' '+unit;
 const feeSum=f=>sum(Object.values(f));
 function ops(state){if(!state.operations)throw Error('가상 가게를 먼저 시작해 주세요.');return state.operations;}
@@ -25,15 +25,15 @@ export function startOperations(state,day=today()){
 export function feePreview(state,channel,payment,gross,discount=0){const p=ops(state).policies[channel];if(!p)throw Error('판매 경로를 확인해 주세요.');const base=amount(gross,true)-amount(discount,true);if(base<0)throw Error('할인이 판매금액보다 커요.');return {platform:Math.round(base*p.platformBps/10000),payment:channel==='store'&&payment==='cash'?0:Math.round(base*p.paymentBps/10000),delivery:p.delivery,advertising:0};}
 function normalizeOrder(o,input){
  const channel=input.channel;if(!OP_CHANNELS[channel])throw Error('판매 경로를 확인해 주세요.');
- const service=input.service;if(!SERVICES[service]||(['baemin','coupang'].includes(channel)&&service!=='delivery')||(channel==='store'&&service==='delivery'))throw Error('매장·포장·배달 구분을 확인해 주세요.');
+ const service=input.service;if(!SERVICES[service]||(['baemin','coupang'].includes(channel)&&!['delivery','takeout'].includes(service))||(channel==='store'&&service==='delivery'))throw Error('매장·포장·배달 구분을 확인해 주세요.');
  if(!['card','cash','platform','other'].includes(input.payment))throw Error('결제 구분을 확인해 주세요.');
  if(channel==='store'&&!['card','cash'].includes(input.payment)||['baemin','coupang'].includes(channel)&&input.payment!=='platform')throw Error('판매 경로와 결제 구분이 달라요.');
  const d=date(input.date);if(d<o.startedOn)throw Error('가상 가게 시작일보다 이전 주문은 반영할 수 없어요.');
  if(!Array.isArray(input.items)||!input.items.length||input.items.length>50)throw Error('주문 메뉴를 확인해 주세요.');
- const items=input.items.map(item=>{if(!o.menus.some(m=>m.id===item.menuId))throw Error('연결되지 않은 메뉴가 있어요. 메뉴·레시피를 먼저 확인해 주세요.');return {menuId:item.menuId,quantity:qty(item.quantity,false,1000),unitPrice:amount(item.unitPrice,true),sourceName:text(item.sourceName||o.menus.find(m=>m.id===item.menuId).name,'원본 메뉴명')};});
- const gross=sum(items.map(i=>i.quantity*i.unitPrice));amount(gross,true);const discount=amount(input.discount??0,true);if(discount>gross)throw Error('할인이 판매금액보다 커요.');
+ const items=input.items.map(item=>{if(!o.menus.some(m=>m.id===item.menuId))throw Error('연결되지 않은 메뉴가 있어요. 메뉴·레시피를 먼저 확인해 주세요.');return {menuId:item.menuId,quantity:qty(item.quantity,false,1000),unitPrice:amount(item.unitPrice,true),sourceName:text(item.sourceName||o.menus.find(m=>m.id===item.menuId).name,'원본 메뉴명'),...(item.lineTotal===undefined?{}:{lineTotal:amount(item.lineTotal,true)})};});
+ const gross=sum(items.map(i=>i.lineTotal??i.quantity*i.unitPrice));amount(gross,true);const discount=amount(input.discount??0,true);if(discount>gross)throw Error('할인이 판매금액보다 커요.');
  const f=input.fees||{},fees={platform:amount(f.platform??0,true),payment:amount(f.payment??0,true),delivery:amount(f.delivery??0,true),advertising:amount(f.advertising??0,true),other:amount(f.other??0,true)};amount(feeSum(fees),true);
- return {date:d,channel,service,payment:input.payment,externalId:text(input.externalId,'원본 주문번호'),items,gross,discount,fees};
+ return {date:d,channel,service,payment:input.payment,externalId:text(input.externalId,'원본 주문번호'),items,gross,discount,fees,...(input.feesKnown===false?{feesKnown:false}:{})};
 }
 export function stageOrders(state,inputs){
  const current=editable(state);if(!Array.isArray(inputs)||!inputs.length||inputs.length>1000||current.orders.length+inputs.length>10000)throw Error('주문은 한 번에 1,000건까지 넣어주세요.');
@@ -48,13 +48,13 @@ export function sampleOrders(state,day=today()){
  return [one('STORE-CARD','store','takeout','card',[['latte',2]]),one('STORE-CASH','store','dinein','cash',[['americano',2]]),one('BAEMIN-1','baemin','delivery','platform',[['latte',2,'아이스 카페라떼'],['sandwich',1]],1000,300),one('COUPANG-1','coupang','delivery','platform',[['latte',2,'카페라테 ICE'],['sandwich',1]],500,500),one('OTHER-1','other','takeout','other',[['sandwich',2,'단체 샌드위치']])];
 }
 function recipeSnapshot(o,order){
- const usage=new Map(),menus=[];
- for(const line of order.items){const m=o.menus.find(m=>m.id===line.menuId);if(!m)throw Error('메뉴가 없어 반영할 수 없어요.');menus.push({id:m.id,name:m.name,revision:m.revision,quantity:line.quantity,unitPrice:line.unitPrice});
+ const usage=new Map(),menus=[];let costComplete=order.feesKnown!==false;
+ for(const line of order.items){const m=o.menus.find(m=>m.id===line.menuId);if(!m)throw Error('메뉴가 없어 반영할 수 없어요.');if(m.costConfirmed===false||m.trackInventory===false)costComplete=false;menus.push({id:m.id,name:m.name,revision:m.revision,costConfirmed:m.costConfirmed!==false&&m.trackInventory!==false,quantity:line.quantity,unitPrice:line.unitPrice});
   for(const item of [...m.recipe,...m.packaging[order.service]])usage.set(item.ingredientId,(usage.get(item.ingredientId)||0)+item.quantity*line.quantity);
  }
  const materials=[...usage].map(([id,quantity])=>{const i=o.ingredients.find(i=>i.id===id);if(!i)throw Error('레시피 재료가 없어 반영할 수 없어요.');return {ingredientId:id,name:i.name,unit:i.unit,kind:i.kind,quantity,packSize:i.packSize,packCost:i.packCost,cost:Math.round(quantity*i.packCost/i.packSize)};});
  const foodCost=sum(materials.filter(i=>i.kind==='food').map(i=>i.cost)),packagingCost=sum(materials.filter(i=>i.kind==='packaging').map(i=>i.cost));amount(foodCost,true);amount(packagingCost,true);
- return {menus,materials,foodCost,packagingCost,fees:feeSum(order.fees),netSales:order.gross-order.discount,contribution:order.gross-order.discount-feeSum(order.fees)-foodCost-packagingCost};
+ return {menus,materials,costComplete,foodCost,packagingCost,fees:feeSum(order.fees),netSales:order.gross-order.discount,contribution:order.gross-order.discount-feeSum(order.fees)-foodCost-packagingCost};
 }
 export function previewOrders(state,ids){
  const o=ops(state);if(!Array.isArray(ids)||!ids.length||ids.length>1000||new Set(ids).size!==ids.length)throw Error('반영할 주문을 골라주세요.');
@@ -96,28 +96,28 @@ export function updateMenu(state,id,fields){
  const o=editable(state),next=structuredClone(o);if(id&&!next.menus.some(m=>m.id===id))throw Error('메뉴를 찾을 수 없어요.');if(!id&&o.menus.length>=100)throw Error('연습 메뉴는 100개까지 만들 수 있어요.');
  const prices=Object.fromEntries(Object.keys(OP_CHANNELS).map(c=>[c,amount(fields.prices?.[c],true)]));
  const clean=(items,kind)=>{if(!Array.isArray(items)||items.length>100)throw Error('레시피를 확인해 주세요.');const seen=new Set();return items.map(x=>{const item=o.ingredients.find(i=>i.id===x.ingredientId);if(!item||item.kind!==kind||seen.has(item.id))throw Error('재료 연결과 중복을 확인해 주세요.');seen.add(item.id);return {ingredientId:item.id,quantity:qty(x.quantity,false,1000000)};});};
- const recipe=clean(fields.recipe,'food');if(!recipe.length)throw Error('기본 식재료를 하나 이상 넣어주세요.');const packaging={dinein:[],takeout:clean(fields.packaging?.takeout||[],'packaging'),delivery:clean(fields.packaging?.delivery||[],'packaging')};
- const existing=next.menus.find(m=>m.id===id),row={id:id||uid(),name:text(fields.name,'메뉴명'),prices,recipe,packaging,revision:(existing?.revision||0)+1};if(next.menus.some(m=>m.id!==id&&m.name===row.name))throw Error('같은 이름의 메뉴가 있어요.');if(existing)Object.assign(existing,row);else next.menus.push(row);state.operations=next;return row;
+ const recipe=clean(fields.recipe,'food');if(!recipe.length&&fields.trackInventory!==false)throw Error('기본 식재료를 하나 이상 넣어주세요.');const packaging={dinein:[],takeout:clean(fields.packaging?.takeout||[],'packaging'),delivery:clean(fields.packaging?.delivery||[],'packaging')};
+ const existing=next.menus.find(m=>m.id===id),row={id:id||uid(),name:text(fields.name,'메뉴명'),prices,recipe,packaging,trackInventory:fields.trackInventory!==false,costConfirmed:fields.trackInventory===false?false:fields.costConfirmed!==false,revision:(existing?.revision||0)+1};if(next.menus.some(m=>m.id!==id&&m.name===row.name))throw Error('같은 이름의 메뉴가 있어요.');if(existing)Object.assign(existing,row);else next.menus.push(row);state.operations=next;return row;
 }
 export function operationSummary(state,day=today(),period='day'){
- const o=ops(state),inPeriod=d=>period==='month'?d.startsWith(day.slice(0,7)):d===day,events=o.events.filter(e=>inPeriod(e.date));
- const channels=Object.keys(OP_CHANNELS).map(channel=>{const rows=events.filter(e=>e.channel===channel),gross=sum(rows.map(e=>e.gross)),discount=sum(rows.map(e=>e.discount)),refunds=sum(rows.map(e=>e.refund)),fees=sum(rows.map(e=>e.fees)),foodCost=sum(rows.map(e=>e.foodCost)),packagingCost=sum(rows.map(e=>e.packagingCost));return {channel,name:OP_CHANNELS[channel],orders:rows.filter(e=>e.kind==='sale').length,refundCount:rows.filter(e=>e.kind==='refund').length,gross,discount,refunds,netSales:gross-discount-refunds,fees,foodCost,packagingCost,contribution:gross-discount-refunds-fees-foodCost-packagingCost};});
- return {channels,netSales:sum(channels.map(c=>c.netSales)),fees:sum(channels.map(c=>c.fees)),foodCost:sum(channels.map(c=>c.foodCost)),packagingCost:sum(channels.map(c=>c.packagingCost)),contribution:sum(channels.map(c=>c.contribution)),orders:sum(channels.map(c=>c.orders)),refunds:sum(channels.map(c=>c.refunds)),pending:o.orders.filter(x=>x.status==='pending'),low:o.ingredients.filter(i=>i.onHand<=i.reorderPoint),wasteCost:sum(o.movements.filter(x=>x.kind==='waste'&&inPeriod(x.date)).map(x=>x.wasteCost||0))};
+ const o=ops(state),orderIndex=new Map(o.orders.map(r=>[r.id,r])),inPeriod=d=>period==='month'?d.startsWith(day.slice(0,7)):d===day,events=o.events.filter(e=>inPeriod(e.date));
+ const channels=Object.keys(OP_CHANNELS).map(channel=>{const rows=events.filter(e=>e.channel===channel),gross=sum(rows.map(e=>e.gross)),discount=sum(rows.map(e=>e.discount)),refunds=sum(rows.map(e=>e.refund)),fees=sum(rows.map(e=>e.fees)),foodCost=sum(rows.map(e=>e.foodCost)),packagingCost=sum(rows.map(e=>e.packagingCost));const incomplete=new Set(rows.filter(e=>orderIndex.get(e.orderId)?.snapshot.costComplete===false).map(e=>e.orderId)).size;return {channel,name:OP_CHANNELS[channel],incomplete,orders:rows.filter(e=>e.kind==='sale').length,refundCount:rows.filter(e=>e.kind==='refund').length,gross,discount,refunds,netSales:gross-discount-refunds,fees,foodCost,packagingCost,contribution:gross-discount-refunds-fees-foodCost-packagingCost};});
+ return {channels,incomplete:sum(channels.map(c=>c.incomplete)),netSales:sum(channels.map(c=>c.netSales)),fees:sum(channels.map(c=>c.fees)),foodCost:sum(channels.map(c=>c.foodCost)),packagingCost:sum(channels.map(c=>c.packagingCost)),contribution:sum(channels.map(c=>c.contribution)),orders:sum(channels.map(c=>c.orders)),refunds:sum(channels.map(c=>c.refunds)),pending:o.orders.filter(x=>x.status==='pending'),low:o.ingredients.filter(i=>i.onHand<=i.reorderPoint),wasteCost:sum(o.movements.filter(x=>x.kind==='waste'&&inPeriod(x.date)).map(x=>x.wasteCost||0))};
 }
 export function validateOperations(state){
- if(!state.operations)return state;const o=state.operations;if(o.version!==1||o.mode!=='simulation'||!dateOK(o.startedOn))throw Error('가상 가게 형식을 확인해 주세요.');
+ if(!state.operations)return state;const o=state.operations;if(o.version!==1||!['simulation','files'].includes(o.mode)||!dateOK(o.startedOn))throw Error('가상 가게 형식을 확인해 주세요.');
  for(const [key,limit] of [['ingredients',100],['menus',100],['orders',10000],['movements',40000],['events',30000]]){if(!Array.isArray(o[key])||o[key].length>limit)throw Error('가상 운영 목록 오류: '+key);const ids=new Set();for(const r of o[key]){if(!idOK(r?.id)||ids.has(r.id))throw Error('가상 운영 기록번호 오류');ids.add(r.id);}}
  const orderIds=new Set(o.orders.map(r=>r.id)),ingredientIds=new Set(o.ingredients.map(i=>i.id));
  const keys=new Set();for(const i of o.ingredients){text(i.name,'재료명');if(!['g','mL','개'].includes(i.unit)||!['food','packaging'].includes(i.kind)||!Number.isSafeInteger(i.onHand)||Math.abs(i.onHand)>1000000000)throw Error('재료 단위·수량 오류');qty(i.baseline,true);qty(i.reorderPoint,true);qty(i.packSize);amount(i.packCost,true);date(i.countedOn);}
  for(const c of Object.keys(OP_CHANNELS)){const p=o.policies?.[c];if(!p)throw Error('가정 공제 설정 오류');qty(p.platformBps,true,10000);qty(p.paymentBps,true,10000);amount(p.delivery,true);}
- for(const m of o.menus){text(m.name,'메뉴명');qty(m.revision);for(const c of Object.keys(OP_CHANNELS))amount(m.prices?.[c],true);for(const list of [m.recipe,m.packaging?.dinein,m.packaging?.takeout,m.packaging?.delivery]){if(!Array.isArray(list)||list.length>100)throw Error('레시피 형식 오류');const seen=new Set();for(const r of list){if(!o.ingredients.some(i=>i.id===r.ingredientId)||seen.has(r.ingredientId))throw Error('레시피 연결 오류');seen.add(r.ingredientId);qty(r.quantity);}}if(!m.recipe.length)throw Error('레시피 재료 없음');}
+ for(const m of o.menus){text(m.name,'메뉴명');qty(m.revision);for(const c of Object.keys(OP_CHANNELS))amount(m.prices?.[c],true);for(const list of [m.recipe,m.packaging?.dinein,m.packaging?.takeout,m.packaging?.delivery]){if(!Array.isArray(list)||list.length>100)throw Error('레시피 형식 오류');const seen=new Set();for(const r of list){if(!o.ingredients.some(i=>i.id===r.ingredientId)||seen.has(r.ingredientId))throw Error('레시피 연결 오류');seen.add(r.ingredientId);qty(r.quantity);}}if(!m.recipe.length&&m.trackInventory!==false)throw Error('레시피 재료 없음');if(m.trackInventory===false&&m.recipe.length)throw Error('재고 미추적 메뉴 레시피 오류');}
  const saleMap=new Map(),returnMap=new Map();for(const e of o.events){date(e.date);if(!['sale','refund'].includes(e.kind)||!OP_CHANNELS[e.channel]||!orderIds.has(e.orderId))throw Error('판매 이력 연결 오류');for(const k of ['gross','discount','refund'])amount(e[k],true);for(const k of ['fees','foodCost','packagingCost'])if(!Number.isSafeInteger(e[k])||Math.abs(e[k])>100000000000)throw Error('판매 원가 오류');const map=e.kind==='sale'?saleMap:returnMap;if(map.has(e.orderId))throw Error('중복 판매 이력');map.set(e.orderId,e);}
  const moveIndex=new Map(),orderMoves=new Map();
  const balances=new Map(o.ingredients.map(i=>[i.id,i.baseline]));for(const m of o.movements){date(m.date);text(m.note,'재고 변경 이유',200);if(!balances.has(m.ingredientId)||!Number.isSafeInteger(m.delta)||Math.abs(m.delta)>1000000000||!['sale','return','receive','count','waste','cost'].includes(m.kind))throw Error('재고 이력 오류');if(m.orderId&&!orderIds.has(m.orderId))throw Error('재고 주문 연결 오류');if(m.kind==='waste')amount(m.wasteCost,true);balances.set(m.ingredientId,balances.get(m.ingredientId)+m.delta);if(m.orderId){const key=JSON.stringify([m.orderId,m.ingredientId,m.kind]);moveIndex.set(key,[...(moveIndex.get(key)||[]),m]);orderMoves.set(m.orderId,[...(orderMoves.get(m.orderId)||[]),m]);}}
  for(const i of o.ingredients)if(balances.get(i.id)!==i.onHand)throw Error('재고 수량과 변경 이력이 달라요.');
  for(const r of o.orders){const normalized=normalizeOrder(o,r);if(r.key!==JSON.stringify([r.channel,r.externalId])||keys.has(r.key)||r.signature!==signature(normalized)||r.gross!==normalized.gross||!['pending','fulfilled','cancelled','refunded'].includes(r.status))throw Error('주문 원본·중복 오류');keys.add(r.key);
   const sale=saleMap.get(r.id),back=returnMap.get(r.id);if(['fulfilled','refunded'].includes(r.status)){
-   const s=r.snapshot;if(!s||!Array.isArray(s.materials)||!s.materials.length||s.materials.length>100||!Array.isArray(s.menus))throw Error('반영 당시 레시피 오류');for(const v of s.materials){if(!ingredientIds.has(v.ingredientId)||!['food','packaging'].includes(v.kind))throw Error('원가 재료 연결 오류');qty(v.quantity);qty(v.packSize);amount(v.packCost,true);if(v.cost!==Math.round(v.quantity*v.packCost/v.packSize))throw Error('원가 계산 오류');const moves=(moveIndex.get(JSON.stringify([r.id,v.ingredientId,'sale']))||[]);if(moves.length!==1||moves[0].delta!==-v.quantity)throw Error('판매 재고 차감 오류');}
+   const s=r.snapshot;if(!s||!Array.isArray(s.materials)||s.materials.length>100||!Array.isArray(s.menus))throw Error('반영 당시 레시피 오류');if(!s.materials.length&&s.costComplete!==false)throw Error('미확인 원가 오류');if(s.costComplete!==undefined&&(typeof s.costComplete!=='boolean'||s.costComplete!==(r.feesKnown!==false&&s.menus.every(m=>m.costConfirmed!==false))))throw Error('원가 확인 상태 오류');for(const v of s.materials){if(!ingredientIds.has(v.ingredientId)||!['food','packaging'].includes(v.kind))throw Error('원가 재료 연결 오류');qty(v.quantity);qty(v.packSize);amount(v.packCost,true);if(v.cost!==Math.round(v.quantity*v.packCost/v.packSize))throw Error('원가 계산 오류');const moves=(moveIndex.get(JSON.stringify([r.id,v.ingredientId,'sale']))||[]);if(moves.length!==1||moves[0].delta!==-v.quantity)throw Error('판매 재고 차감 오류');}
    if(new Set(s.materials.map(v=>v.ingredientId)).size!==s.materials.length||(orderMoves.get(r.id)||[]).length!==s.materials.length*(r.status==='refunded'&&r.cancellation?.disposition==='unused'?2:1))throw Error('중복·추가 재고 이력 오류');
    const food=sum(s.materials.filter(v=>v.kind==='food').map(v=>v.cost)),pack=sum(s.materials.filter(v=>v.kind==='packaging').map(v=>v.cost));if(!sale||s.foodCost!==food||s.packagingCost!==pack||s.fees!==feeSum(r.fees)||s.netSales!==r.gross-r.discount||s.contribution!==s.netSales-s.fees-food-pack||sale.date!==r.date||sale.channel!==r.channel||sale.gross!==r.gross||sale.discount!==r.discount||sale.fees!==s.fees||sale.foodCost!==food||sale.packagingCost!==pack||sale.refund!==0)throw Error('판매 합계 오류');
   }else if(sale||r.snapshot||(orderMoves.get(r.id)||[]).length)throw Error('반영 전 주문이 장부·재고에 섞였어요.');
@@ -125,4 +125,10 @@ export function validateOperations(state){
   else if(back)throw Error('환불 이력과 상태가 달라요.');
  }
  return state;
+}
+
+export function addIngredient(state,{name,unit,kind,packSize,packCost,onHand=0,reorderPoint=0,date:day=today()}){
+ const o=editable(state),next=structuredClone(o);if(next.ingredients.length>=100)throw Error('재료는 100개까지 관리해요.');date(day);if(day<o.startedOn)throw Error('가게 시작 이후 날짜를 골라주세요.');
+ const label=text(name,'재료 이름');if(next.ingredients.some(i=>i.name===label))throw Error('같은 이름의 재료가 있어요. 공통 재료를 함께 사용해 주세요.');if(!['g','mL','개'].includes(unit)||!['food','packaging'].includes(kind))throw Error('기본 단위와 재료 종류를 확인해 주세요.');
+ const item={id:uid(),name:label,unit,kind,packSize:qty(packSize),packCost:amount(packCost,true),onHand:qty(onHand,true),baseline:0,reorderPoint:qty(reorderPoint,true),countedOn:day};next.ingredients.push(item);next.movements.push({id:uid(),date:day,at:stamp(),kind:'count',ingredientId:item.id,delta:item.onHand,orderId:'',note:'새 재료 시작 수량 실사',wasteCost:0});state.operations=next;return item;
 }
